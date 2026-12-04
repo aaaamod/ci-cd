@@ -1,0 +1,1499 @@
+=====================================================
+SSH CONNECTION TOOTNE PAR KYA HOTA HAI (POORA FLOW)
+=====================================================
+
+STEP 1: Connection banana
+-----------------------------------------------------
+Main apne laptop ke terminal se ye command chalata hoon:
+
+   ssh -i key.pem ubuntu@server-ip
+
+Is se laptop aur AWS server ke beech ek SSH CONNECTION ban jata hai.
+Server par ek SESSION banta hai, aur uske andar ek SHELL (bash) chalta hai.
+
+Phir main bash mein chalata hoon:
+
+   node app.js
+
+Process tree:
+
+   SSH session
+     |-- bash (AWS server par)
+           |-- node app.js   <-- bash ka CHILD process
+
+
+STEP 2: Connection tootne ke possible reasons
+-----------------------------------------------------
+Ye sab cheezein SSH connection tod sakti hain:
+
+   1) Laptop achanak switch off ho gaya
+   2) Maine terminal window close kar di
+   3) WiFi / internet chala gaya
+   4) Laptop sleep mode mein chala gaya
+   5) Network timeout ho gaya
+
+IMPORTANT: Asli reason "laptop off" nahi hai.
+Asli reason hai: SSH CONNECTION KA TOOT JANA.
+Laptop off hona ya WiFi jana to bas connection tootne ke tareeke hain.
+
+
+STEP 3: AWS server ka OS connection tootna detect karta hai
+-----------------------------------------------------
+Jab connection tootta hai, to AWS SERVER ka apna OS (kernel)
+ye detect kar leta hai ki SSH ka connection band ho gaya
+(ya to connection close hua, ya kuch der tak koi response nahi aaya).
+
+NOTE: Laptop ka OS server ko koi request nahi bhejta.
+Server khud apne level par detect karta hai.
+(Agar laptop achanak off ho jaye, to server ko turant pata nahi chalta,
+wo thodi der timeout ka wait karta hai, phir connection ko dead maanta hai.
+Jab terminal normally close hota hai, to detection turant ho jata hai.)
+
+
+STEP 4: OS bash ko SIGHUP signal bhejta hai
+-----------------------------------------------------
+AWS server ka OS us session ke bash ko ek signal bhejta hai:
+
+   SIGHUP  (Signal Hang UP = "line kat gayi")
+
+Matlab: "Bhai, tera connection toot gaya hai, ab tu band ho ja."
+
+
+STEP 5: Bash apne children ko bhi signal bhejta hai
+-----------------------------------------------------
+Bash SIGHUP milne par:
+
+   1) Khud band hone ki taiyari karta hai
+   2) Apne saare CHILD processes ko bhi SIGHUP bhejta hai
+      ("tum bhi band ho jao")
+
+Node app bash ka child hai, to use bhi SIGHUP milta hai.
+
+
+STEP 6: Node app band ho jata hai
+-----------------------------------------------------
+Node app SIGHUP ko handle karna jaanta nahi hai (default behaviour),
+to wo process terminate ho jata hai.
+
+RESULT: Live app band ho gaya.
+
+
+---------------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------------
+
+
+PM2 AUR PROCESS MANAGEMENT - POORA FLOW (Vaibhav ke notes)
+=====================================================
+
+
+-----------------------------------------------------
+PART 1: PROBLEM KYA THI?
+-----------------------------------------------------
+
+Meri samajh:
+"Terminal band karte hi ya laptop off karte hi mera live app band ho jata hai."
+
+Is samajh mein 2 chhoti galtiyan thi:
+
+1) Laptop band hona asli reason nahi hai.
+   Asli reason hai SSH CONNECTION ka toot jana.
+   Laptop off ho, WiFi chala jaye, ya terminal window band ho,
+   in sab se SSH connection tootta hai, aur app isi wajah se marta hai.
+
+2) "Batch" nahi, "BASH" hota hai.
+   Bash Linux ka shell hai, jisme hum commands type karte hain.
+
+Aur ek important baat:
+App LAPTOP par nahi, AWS SERVER par chal raha hota hai.
+Laptop sirf ek remote control hai (jaise TV ka remote).
+
+
+-----------------------------------------------------
+PART 2: BINA PM2 KE APP KYUN MARTA HAI? (WHY)
+-----------------------------------------------------
+
+Jab hum SSH se server mein login karte hain:
+
+   ssh -i key.pem ubuntu@server-ip
+
+To server par ek SESSION banta hai, uske andar ek SHELL (bash) chalta hai.
+Phir hum chalate hain:
+
+   node app.js
+
+Process tree aisa banta hai:
+
+   SSH session
+     |-- bash (shell)
+           |-- node app.js   <-- bash ka CHILD process
+
+Node app ka parent bash hai. Wo independent nahi hai.
+
+Jab SSH connection tootta hai:
+  1. Server ka OS bash ko ek signal bhejta hai: SIGHUP (Signal Hang UP,
+     matlab "line kat gayi").
+  2. Bash marta hai.
+  3. Marte waqt bash apne saare children ko bhi SIGHUP bhejta hai.
+  4. Node app bhi mar jata hai.
+
+Analogy:
+Manager (bash) ke under employee (node app) kaam kar raha tha.
+Manager ka contract khatam hua, to company ne poori team ko nikaal diya.
+Employee ki koi galti nahi thi, bas uska boss chala gaya.
+
+Khud test karne ke liye:
+   node app.js
+   (terminal window band karo, dobara SSH karo)
+   ps aux | grep node
+   -> kuch nahi milega, process mar chuka hai.
+
+
+-----------------------------------------------------
+PART 3: PM2 ISE KAISE FIX KARTA HAI? (HOW)
+-----------------------------------------------------
+
+   pm2 start app.js --name my-api
+
+PM2 pehli baar chalne par ek DAEMON banata hai.
+Daemon = aisa background process jo kisi terminal ya SSH session se
+juda hi nahi hota.
+
+Ab process tree aisa hota hai:
+
+   PM2 Daemon (system ke under, SSH se azaad)
+     |-- node app.js
+
+   SSH session (alag, ab irrelevant)
+     |-- bash
+
+Node app ab PM2 ka child hai, bash ka nahi.
+SSH toota, bash mara, lekin PM2 daemon ka bash se koi rishta tha hi nahi.
+Isliye PM2 zinda raha, aur uske saath app bhi.
+
+Analogy:
+PM2 ne employee ko ek manager ke under se nikaal kar
+company ka PERMANENT employee bana diya.
+
+
+-----------------------------------------------------
+PART 4: PM2 SIRF "TERMINAL BAND HO TO BHI CHALE" WALA TOOL NAHI HAI
+-----------------------------------------------------
+
+PM2 ek PROCESS SUPERVISOR hai. Ye karta hai:
+
+1) Crash par auto-restart
+   Code mein unhandled error aaya aur app mara,
+   PM2 turant dobara chala deta hai.
+
+2) Server reboot ke baad app chalu karna
+   (iske liye pm2 startup + pm2 save chahiye, Part 6 mein hai)
+
+3) Cluster mode
+   Node.js ek process mein sirf 1 CPU core use karta hai.
+   Command: pm2 start app.js -i max
+   (jitne cores, utne copies)
+
+4) Logs aur monitoring
+   pm2 list, pm2 logs my-api, pm2 monit
+
+
+-----------------------------------------------------
+PART 5: MERA SAWAAL - "AGAR SERVER HI CRASH HO GAYA TO PM2 KYA KAREGA?"
+-----------------------------------------------------
+
+Sahi pakda. PM2 server ke ANDAR chal raha hai.
+Agar poora server mar gaya (hardware failure, instance stop, power gayi),
+to PM2 bhi saath mein mara.
+(Building mein aag lage to andar ka security guard kuch nahi kar sakta.)
+
+Do alag situations hain:
+
+A) Server REBOOT (band hua aur wapas chalu bhi hua)
+   - AWS maintenance ke liye reboot
+   - Maine khud "sudo reboot" chalaya
+   - Server hang hua aur AWS ne auto-recover kiya
+   -> Iska solution PM2 hai: pm2 startup + pm2 save
+
+B) Server PERMANENTLY DOWN
+   -> Iska solution PM2 nahi hai.
+   -> AWS Auto Scaling, Load Balancer, multiple servers.
+   -> (Ye alag topic hai, baad mein seekhna hai.)
+
+
+-----------------------------------------------------
+PART 6: pm2 startup AUR pm2 save KA MATLAB
+-----------------------------------------------------
+
+Pehle samjho server boot par kya hota hai:
+
+   Power on
+     -> Kernel load hota hai
+       -> systemd start hota hai (Linux ka pehla process, sabka boss)
+         -> systemd apni list ki saari "services" chalata hai
+            (ssh, nginx, cron, ...)
+
+SSH service us list mein hai, isiliye reboot ke baad hum SSH kar paate hain.
+PROBLEM: PM2 us list mein by default NAHI hota.
+Isliye boot ke baad PM2 chalta hi nahi, aur app band rehta hai.
+
+
+--- pm2 startup ---
+
+Ye systemd ko bolta hai: "boot hote hi PM2 ko bhi chalana."
+
+   pm2 startup
+
+Output mein ek line aati hai, jaise:
+
+   sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u ubuntu --hp /home/ubuntu
+
+IMPORTANT: Ye line KHUD COPY KARKE CHALANI PADTI HAI.
+Sirf "pm2 startup" chalane se setup complete nahi hota.
+(Ye sabse common galti hai.)
+Is line se ek service file banti hai:
+   /etc/systemd/system/pm2-ubuntu.service
+
+Analogy: Duty roster mein PM2 ka naam likhna.
+
+
+--- pm2 save ---
+
+Reboot ke baad RAM khali hoti hai, to PM2 ko kuch yaad nahi rehta
+ki kaun kaun se apps chalane hain.
+
+   pm2 save
+
+Ye abhi chal rahe saare apps ki list is file mein likh deta hai:
+   ~/.pm2/dump.pm2
+
+Boot par PM2 chalu hota hai, dump.pm2 padhta hai, aur saare apps
+wapas chala deta hai. Is process ko "pm2 resurrect" kehte hain
+(PM2 ye khud karta hai).
+
+Analogy: Attendance register jisme likha hai "in-in logo ko bulana hai."
+
+
+--- Dono kyun chahiye ---
+
+Sirf startup kiya -> PM2 chalu hoga, par koi app nahi chalega.
+Sirf save kiya    -> list bani hai, par boot par koi padhne wala nahi.
+
+
+-----------------------------------------------------
+PART 7: POORA SETUP (STEP BY STEP)
+-----------------------------------------------------
+
+Step 1: Apps chalao
+   pm2 start app.js --name my-api
+   pm2 start worker.js --name my-worker
+
+Step 2: Startup setup
+   pm2 startup
+   (jo sudo wali line print ho, wo copy karke chalao)
+
+Step 3: List save karo
+   pm2 save
+
+Step 4: Test karo
+   sudo reboot
+   (1 minute ruko, dobara SSH karo)
+   pm2 list
+   -> my-api aur my-worker "online" dikhe to setup sahi hai.
+
+Boot ke time ka flow:
+   Server boot
+     -> systemd start
+       -> pm2-ubuntu.service chalu       (pm2 startup ki wajah se)
+         -> PM2 dump.pm2 padhta hai       (pm2 save ki wajah se)
+           -> my-api aur my-worker wapas start
+
+
+-----------------------------------------------------
+PART 8: GOTCHA - YE YAAD RAKHNA
+-----------------------------------------------------
+
+pm2 save ek SNAPSHOT hai, live sync nahi.
+
+Agar baad mein naya app add kiya:
+   pm2 start new-service.js
+aur pm2 save dobara NAHI chalaya, to reboot ke baad sirf
+PURANI list wapas aayegi, new-service nahi chalega.
+
+Rule: Jab bhi app add ya remove karo, pm2 save dobara chalao.
+
+
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+
+
+https://claude.ai/share/c657a62b-c37a-4deb-b6f3-75e5153c8889
+https://claude.ai/share/7e9d2b34-eb13-4a64-b62c-90f598571101
+https://claude.ai/share/52ef750c-61ac-4e54-9874-782b1e03de67
+
+
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+
+PM2 SAVE LIST (dump.pm2) KAB DELETE / KHARAB HOTI HAI
+=====================================================
+
+BASIC BAAT
+- pm2 save ki list is file me save hoti hai: ~/.pm2/dump.pm2
+- Backup file: ~/.pm2/dump.pm2.bak
+- Ye disk par hai, RAM me nahi.
+- Isliye reboot, crash ya bijli jaane se delete NAHI hoti.
+
+KAB DELETE / KHARAB HO SAKTI HAI
+- Hard disk / SSD kharab ho jaye.
+- Tumne khud ~/.pm2 folder delete kar diya.
+- Server reinstall kiya ya naya VPS liya (nayi machine par purani file nahi hoti).
+- Crash ke time file likhte-likhte system band ho gaya (rare, file corrupt ho sakti hai).
+- Galat user se command chali. pm2 save normal user se kiya aur pm2 startup root se, to PM2 ko dump file nahi milegi. Dono same user se karo.
+- Disk full thi aur pm2 save ke time file theek se nahi likhi gayi.
+- Kisi script ya cleanup command ne ~/.pm2 hata diya.
+
+KAB LIST PURANI (OUTDATED) HO JAYEGI
+- pm2 save ek snapshot hai, live sync nahi.
+- Save ke baad naya process add kiya, to wo list me nahi hoga. Dobara pm2 save karo.
+- Save ke baad process delete kiya, to wo purani list me rahega. Dobara pm2 save karo.
+- Reboot pe wahi chalega jo LAST pm2 save ke time chal raha tha.
+
+BACHAV KE TARIKE
+- Backup: cp ~/.pm2/dump.pm2 ~/pm2-backup.json
+- Reboot ke baad check: pm2 list
+- List khali ho to: pm2 resurrect
+- Process add/remove ke baad hamesha: pm2 save
+- Best practice: ecosystem.config.js banao aur Git me rakho.
+  Naye server par bas: pm2 start ecosystem.config.js
+
+
+
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+
+
+
+
+PM2 KYA HAI, KYUN CHAHIYE, AUR KAISE KAAM KARTA HAI
+====================================================
+
+CORRECTION
+- Command "ls off" nahi, "lsof" hai.
+- Full form: LiSt Open Files.
+- Linux/Mac me har cheez "file" maani jaati hai, network port bhi.
+- Isliye lsof bata deta hai ki kaun sa process kaun sa port use kar raha hai.
+
+
+1. PEHLE MANUAL TARIKA
+----------------------
+App chalao (port 3000 par):
+
+    node app.js
+
+Dusre terminal me dekho port 3000 par kaun chal raha hai:
+
+    lsof -i :3000
+
+Output kuch aisa aayega:
+
+    COMMAND  PID   USER     NAME
+    node     4821  vaibhav  *:3000 (LISTEN)
+
+- PID = Process ID.
+- Ye wo unique number hai jo OS ne chal rahe program ko diya hai.
+
+Process ko band karne ke 2 tarike:
+
+    kill 4821       -> politely bolta hai "band ho jao" (SIGTERM)
+    kill -9 4821    -> jabardasti maar deta hai (SIGKILL), process ko cleanup ka mauka nahi milta
+
+Dhyan do:
+- Tumne app ko khud maara, wo mar gaya.
+- Wo wapas nahi aaya.
+- Yahi asli problem hai.
+
+
+2. PM2 KI ZAROORAT KYUN HAI?
+----------------------------
+Production me app ko ye cheezein maar sakti hain:
+
+- Code me bug / unhandled error      -> process crash ho jata hai
+- Memory khatam (memory leak)        -> OS khud process ko kill kar deta hai
+- Terminal / SSH session band        -> node app.js bhi saath me band
+- Server reboot                      -> sab kuch band
+- Kisi ne galti se kill kar diya     -> app band
+
+Problem:
+- Har baar tum khud jaakar node app.js dobara nahi chala sakte.
+- Khaaskar raat ke 3 baje nahi.
+
+Analogy:
+- node app.js = tum khud dukaan ke counter par khade ho. Tum gaye, dukaan band.
+- PM2 = ek manager jo 24 ghante dukaan par rehta hai.
+- Counter wala gira to manager turant naya banda khada kar deta hai.
+
+
+3. PM2 KYA HAI (TECHNICALLY)
+----------------------------
+- PM2 = Process Manager 2.
+- Ye ek Node.js tool hai.
+- Ye tumhare app ka PARENT ban jata hai. Tumhara app uska "bachcha" hai.
+- Bachcha mara to parent ko signal mil jata hai.
+- Parent turant naya bachcha (naya process) chala deta hai.
+
+Precise baat:
+- PM2 ka parent ek background daemon (God Daemon) hota hai.
+- Isliye terminal ya SSH band hone par bhi PM2 aur uske apps chalte rehte hain.
+
+
+4. FEATURES TEST KARNE KE LIYE app.js
+-------------------------------------
+Pehle express install karo:
+
+    npm install express
+
+Fir app.js banao:
+
+    const express = require("express");
+    const app = express();
+
+    app.get("/", (req, res) => {
+      console.log("Home route hit hua, PID:", process.pid);
+      res.send(`Hello, World! Main PID ${process.pid} se bol raha hu`);
+    });
+
+    // Jaan-boojh ke crash karane ke liye
+    app.get("/crash", (req, res) => {
+      console.log("Crash hone wala hu...");
+      res.send("Bye!");
+      setTimeout(() => process.exit(1), 100);
+    });
+
+    const PORT = 3000;
+    app.listen(PORT, () => {
+      console.log(`Server is running on http://localhost:${PORT}`);
+    });
+
+Is code ko samjho:
+- "/" route: batata hai kaun sa PID jawab de raha hai.
+- "/crash" route: jaan-boojh ke process ko maar deta hai (process.exit(1)).
+- process.pid: us process ki ID dikhata hai.
+- Jab PM2 ke saath chalayenge, crash ke baad PID badal jayega.
+- PID badalna = PM2 ne naya process khada kiya. Yahi proof hai.
+
+
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+
+====================================================
+PM2 SETUP NOTES (Express app ko server par auto-run karna)
+====================================================
+
+PROBLEM:
+node server.js manually chalate the. Terminal band ya server reboot
+hua to app band. Hume chahiye ki server khud boot par app chalaye.
+Is kaam ke liye PM2 (process manager) use karte hain.
+
+
+----------------------------------------------------
+STEP 1: EXPRESS APP BANANA
+----------------------------------------------------
+
+mkdir my-express-app
+cd my-express-app
+npm init -y
+npm install express
+touch server.js
+vim server.js
+
+MATLAB:
+mkdir my-express-app  : naya folder banao
+cd my-express-app     : us folder ke andar jao
+npm init -y           : package.json bana do (-y = saare sawaalon
+                        ka default jawab "yes")
+npm install express   : express library download karo
+touch server.js       : khaali file banao
+vim server.js         : file ko vim editor me kholo
+
+server.js ke andar ye code:
+
+const express = require("express");
+const app = express();
+
+app.get("/", (req, res) => {
+  res.send("Server chal raha hai!");
+});
+
+app.listen(3000, () => {
+  console.log("Port 3000 par server live hai");
+});
+
+Vim me: i dabake likho, Esc dabao, phir :wq likhke Enter
+(save + exit).
+
+
+----------------------------------------------------
+STEP 2: PM2 INSTALL KARNA
+----------------------------------------------------
+
+sudo npm install -g pm2
+
+MATLAB:
+sudo           : admin (root) permission ke saath chalao
+npm install    : package download karo
+-g             : global, yaani poore system me, sirf is folder me nahi
+pm2            : package ka naam
+
+
+----------------------------------------------------
+STEP 3: pm2 startup (SIRF EK BAAR PER SERVER)
+----------------------------------------------------
+
+pm2 startup
+
+MATLAB:
+Ye ek sudo wali command print karega, jaise:
+sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u vaibhav --hp /home/vaibhav
+
+Us command ko COPY karke run karo.
+
+Isse systemd (Linux ka service manager) me PM2 ki service ban jaati
+hai jo DISK par permanently save hoti hai (RAM me nahi). Ab har
+boot par PM2 daemon khud start hoga.
+
+DHYAN RAKHO: Ye sirf PM2 ko boot par uthata hai. Kaunse projects
+chalane hain, ye isse nahi pata. Wo Step 5 (pm2 save) me aata hai.
+
+
+----------------------------------------------------
+STEP 4: APP KO PM2 SE START KARNA
+----------------------------------------------------
+
+node server.js NAHI, PM2 se chalao:
+
+pm2 start server.js
+
+MATLAB:
+pm2 start   : is file ko PM2 ke control me chalao
+server.js   : jo file chalani hai
+
+Ab app background me chalegi. Terminal band karo to bhi chalti
+rahegi, crash hui to PM2 khud dobara uthayega.
+
+Check karo:
+pm2 list
+
+MATLAB: PM2 ke under jo bhi apps chal rahi hain unki list dikhao.
+Status "online" dikhna chahiye.
+
+
+----------------------------------------------------
+STEP 5: pm2 save
+----------------------------------------------------
+
+pm2 save
+
+MATLAB:
+Abhi jo process list chal rahi hai usko ~/.pm2/dump.pm2 file me
+disk par likh do. Boot par PM2 start hoke isi file ko padhta hai
+aur saari apps wapas chalu karta hai (isse "resurrect" kehte hain).
+
+
+----------------------------------------------------
+POORA FLOW EK LINE ME
+----------------------------------------------------
+
+npm init + express code -> pm2 startup (ek baar) -> pm2 start server.js -> pm2 save
+
+
+----------------------------------------------------
+YAAD RAKHNE WALI TABLE
+----------------------------------------------------
+
+pm2 startup   : Sirf ek baar per server
+pm2 start ... : Har naye project ke liye
+pm2 save      : HAR BAAR jab list badle (naya project add ya delete)
+
+
+----------------------------------------------------
+IMPORTANT CORRECTION
+----------------------------------------------------
+
+"File PM2 me save ho gayi" - ye technically galat hai.
+File tumhare project folder me hi rehti hai. pm2 save sirf PROCESS
+KI LIST (naam, path, command) save karta hai.
+Isliye project folder delete ya move mat karna, warna boot par
+PM2 file dhundhega aur error dega.
+
+
+----------------------------------------------------
+LAST ME TEST
+----------------------------------------------------
+
+sudo reboot
+(wapas login karke)
+pm2 list
+
+Agar app "online" dikhe to setup sahi hai.
+
+.........................................................................................................................
+.........................................................................................................................
+.........................................................................................................................
+.........................................................................................................................
+.........................................................................................................................
+
+====================================================
+PM2 NOTES: Next.js aur React (Vite) ko PM2 se chalana
+====================================================
+
+PEHLE YE SAMJHO (dono me fark):
+
+Next.js : khud ka server hota hai. Build karo, phir server start karo.
+React   : khud ka server NAHI hota. Vite sirf build karke static
+          files (HTML, JS, CSS) deta hai. Unhe serve karne ke liye
+          alag se koi server chahiye. Yahan PM2 ka serve use karenge.
+
+(pm2 startup aur pm2 save wale steps Express wali file jaise hi
+hain. Ek baar pm2 startup ho chuka hai to dobara nahi karna.)
+
+
+----------------------------------------------------
+NEXT.JS
+----------------------------------------------------
+
+npm run build
+pm2 start npm -- start
+pm2 save
+
+MATLAB:
+npm run build
+  : package.json ke "build" script ko chalao. Next.js project ko
+    production ke liye compile karta hai aur .next folder banata
+    hai. Ye step zaroori hai, iske bina next start fail hoga.
+
+pm2 start npm -- start
+  : pm2 start npm  = PM2 se "npm" program chalao
+    --             = ye separator hai. Iske BAAD wali cheez PM2 ko
+                     nahi, npm ko jaati hai.
+    start          = npm ko bola "start" script chalao, yaani
+                     npm start, jo andar next start chalata hai.
+
+pm2 save
+  : process list disk par save, taaki reboot ke baad wapas aaye.
+
+NOTE: pm2 list me is app ka naam "npm" dikhega, kyunki PM2 ne npm
+chalaya hai. Ek hi project hai to koi dikkat nahi.
+
+
+----------------------------------------------------
+REACT (VITE)
+----------------------------------------------------
+
+npm run build
+pm2 serve dist 3000 --spa
+pm2 save
+
+MATLAB:
+npm run build
+  : Vite project ko production ke liye build karta hai. Output
+    dist folder me aata hai (static HTML, JS, CSS files).
+
+pm2 serve dist 3000 --spa
+  : pm2 serve  = PM2 ka built-in static file server
+    dist       = kis folder ki files serve karni hain
+    3000       = kis port par serve karna hai
+    --spa      = Single Page Application mode. Koi bhi URL (jaise
+                 /about) maango to PM2 index.html hi bhejta hai, aur
+                 React Router khud route sambhal leta hai. Iske bina
+                 /about par refresh karne se 404 aata.
+
+pm2 save
+  : process list disk par save.
+
+NOTE: Code badalne par har baar npm run build dobara karo, phir
+pm2 restart karo. Dev server (npm run dev) PM2 se mat chalana,
+wo sirf development ke liye hai.
+
+.....................................................................................................................
+
+
+====================================================
+CODE BADALNE KE BAAD KYA KARNA HAI? (BUILD vs RESTART)
+====================================================
+
+SAWAAL:
+Code badal diya, par site par naya change nahi dikh raha.
+Build karna hai ya PM2 restart karna hai?
+
+JAWAAB EK LINE ME:
+Server hamesha PURANA chala hua code ya PURANI build chalata hai.
+Naya code live karne ke liye usko pehle "pakana" (build) padta hai,
+aur kabhi-kabhi server ko "jagana" (restart) bhi padta hai.
+
+
+----------------------------------------------------
+PART 1: BUILD KYA KARTA HAI
+----------------------------------------------------
+
+React me jo code likhte ho (.jsx, .tsx, import, etc.), browser usko
+directly nahi samajhta.
+
+npm run build usko convert + compress karke simple HTML, JS, CSS bana
+deta hai aur dist folder me rakh deta hai.
+
+Server (PM2) sirf dist folder ki files uthake deta hai.
+Tumhara source code (src folder) wo dekhta hi nahi.
+
+NOTE: "dist" ka matlab distribution. Ye ek FOLDER hai, jo disk
+(hard drive) par rakha hota hai. Disk aur dist alag cheezein hain.
+
+
+----------------------------------------------------
+PART 2: ANALOGY (RESTAURANT)
+----------------------------------------------------
+
+src folder        = kitchen ka kacha saaman (aata, sabzi, masale)
+npm run build     = khana pakana
+dist folder       = plate me taiyaar khana
+PM2               = waiter, jo sirf plate wala khana customer ko deta hai
+
+Kitchen me naya masala daala (code change) par khana dobara pakaya
+hi nahi (build nahi chalaya), to plate me purana khana hi padha rahega.
+
+
+----------------------------------------------------
+PART 3: EXAMPLE
+----------------------------------------------------
+
+src/App.jsx me pehle ye tha:
+
+function App() {
+  return <h1>Hello Duniya</h1>;
+}
+
+Build kiya, PM2 se serve kiya. Browser me dikhega: Hello Duniya
+
+Ab code badla:
+
+function App() {
+  return <h1>Hello Vaibhav</h1>;
+}
+
+Sirf file save ki aur refresh kiya to abhi bhi "Hello Duniya" dikhega,
+kyunki dist me purani build padi hai.
+
+Sahi tareeka:
+
+npm run build
+
+Ab refresh karo, "Hello Vaibhav" dikhega.
+
+
+----------------------------------------------------
+PART 4: TEENO APPS ME KYA KARNA HAI
+----------------------------------------------------
+
+APP TYPE        KYA HOTA HAI                       KYA KARNA HAI
+-------------   --------------------------------   ---------------------------
+React (Vite)    Static files, server RAM me         npm run build
+                kuch load nahi karta                (restart nahi chahiye)
+
+Express         Node file ek baar RAM me            pm2 restart all
+                load hoti hai
+
+Next.js         Server build ko RAM me load         npm run build
+                karke baitha hai                    phir pm2 restart all
+
+
+----------------------------------------------------
+PART 4A: COMMANDS KA MATLAB
+----------------------------------------------------
+
+npm run build
+  : package.json ke "build" script ko chalao. Source code ko
+    production-ready files me convert karta hai.
+
+pm2 restart all
+  : PM2 ki list me jitni apps hain sabko band karke dobara start
+    karo. Process dobara start hota hai to code naya RAM me load
+    hota hai.
+
+pm2 restart 0
+  : sirf us app ko restart karo jiski ID 0 hai (pm2 list me dikhti hai).
+
+
+----------------------------------------------------
+PART 5: ASLI "WHY" (RAM vs DISK)
+----------------------------------------------------
+
+STATIC FILES (React build):
+  Har request par pm2 serve disk se dist ki file padhta hai.
+  Disk par file badli, agli request me naya content mil gaya.
+  Isliye restart ki zaroorat nahi.
+
+SERVER CODE (Express / Next.js):
+  Node process start hote waqt code ko EK BAAR RAM me padh leta hai.
+  Uske baad disk par file badal do, chalte hue process ko pata hi
+  nahi chalta. Isliye restart karke usse naya code RAM me load
+  karwana padta hai.
+
+ANALOGY:
+  React           = library me rakhi kitaab. Jo bhi aaye, abhi ki
+                    edition padhega.
+  Express/Next.js = ek aadmi ne kitaab ratt li. Tum kitaab badal do
+                    par wo purana ratta hua hi bolega, jab tak usko
+                    dobara padhne ko na bolo (restart).
+
+
+----------------------------------------------------
+PART 6: BROWSER CACHE WARNING
+----------------------------------------------------
+
+React me restart nahi chahiye, par browser purani files cache kar
+leta hai, to kabhi-kabhi purana hi dikhta hai.
+
+Fix: Hard refresh karo
+  Windows / Linux : Ctrl + Shift + R
+  Mac             : Cmd + Shift + R
+
+Ye server ki dikkat nahi, browser ki hai.
+
+
+----------------------------------------------------
+PART 7: pm2 save DOBARA KAB KARNA HAI?
+----------------------------------------------------
+
+Sirf code badalne par pm2 save dobara NAHI karna.
+pm2 save tab karna hai jab process list badle:
+  - naya project add kiya
+  - koi project delete kiya
+
+Restart se list wahi rehti hai, isliye save ki zaroorat nahi.
+
+
+----------------------------------------------------
+PRO TIP: restart all ki jagah ID use karo
+----------------------------------------------------
+
+restart all sab apps restart kar deta hai, jo zaroori nahi.
+Pehle list dekho, phir sirf wahi restart karo jo chahiye:
+
+pm2 list
+pm2 restart 0
+
+
+----------------------------------------------------
+YAAD RAKHNE WALI CHEAT SHEET
+----------------------------------------------------
+
+Express code badla     -> pm2 restart all
+Next.js code badla     -> npm run build -> pm2 restart all
+React code badla       -> npm run build (+ browser hard refresh)
+Naya project add/delete -> pm2 save
+
+
+.........................................................................................................................
+.........................................................................................................................
+.........................................................................................................................
+.........................................................................................................................
+.........................................................................................................................
+
+====================================================
+PM2 KE 2 FEATURES (SARAL SHABDON ME)
+====================================================
+
+
+----------------------------------------------------
+FEATURE 1: APP BAND NAHI HOTI, CHALTI RAHTI HAI
+----------------------------------------------------
+
+COMMAND:
+npm i -g pm2
+pm2 start app.js
+
+SIMPLE MATLAB:
+- npm i -g pm2 : PM2 install karo, poore system ke liye.
+- pm2 start app.js : app ko PM2 ke hawale kar do. Ab iski
+  dekhbhal PM2 karega.
+
+PROBLEM KYA THI?
+node app.js se chalate the to terminal band karte hi app band
+ho jaati thi.
+
+PM2 KYA KARTA HAI?
+PM2 app ko terminal se alag, background me chalata hai.
+Isliye terminal band karo, SSH disconnect ho jaye, tab bhi
+app chalti rehti hai.
+
+ANALOGY:
+node app.js = diya haath me pakda hai. Haath hataya to gir gaya.
+PM2         = diya stand par rakh diya. Haath hatao, phir bhi jalta hai.
+
+YAAD RAKHO:
+Ye sirf terminal band hone se bachata hai. Server reboot ho to
+app tab bhi chalti rahe, uske liye pm2 startup + pm2 save chahiye.
+
+
+----------------------------------------------------
+FEATURE 2: APP CRASH HO TO KHUD WAPAS CHALU
+----------------------------------------------------
+
+PROBLEM KYA THI?
+App me error aaya aur wo gir gayi, to site band. Phir tumhe
+khud aakar dobara chalani padti thi.
+
+PM2 KYA KARTA HAI?
+App gir jaye to PM2 turant use dobara chalu kar deta hai,
+tumhe kuch karna nahi padta . Server reboot/crash ho to
+app tab bhi chalti rahe, uske liye pm2 startup + pm2 save chahiye.
+
+TEST KAISE KAREIN:
+1. Browser me localhost:3000/crash kholo (ye app ko jaanbujhkar girata hai)
+2. Turant pm2 list chalao
+3. Dekho: status "online" hai aur restart count (↺) 1 badh gaya
+
+Matlab app giri thi, PM2 ne wapas uthayi.
+
+KISI BHI CHEEZ KO SACH ME BAND KARNA HO TO:
+pm2 stop app
+
+(kill ya exit se band nahi hogi, PM2 use dobara chalu kar dega.)
+
+2 ZAROORI BAATEIN:
+1. Restart hone par app naye sire se shuru hoti hai, to variable
+   me rakhi cheezein reset ho jaati hain. Zaroori data database
+   me rakho.
+2. Agar code baar-baar turant crash kare (jaise galat DB password),
+   PM2 kuch baar try karke ruk jaata hai aur status "errored"
+   dikhata hai. PM2 bug theek nahi karta, sirf zinda rakhta hai.
+   Wajah dekhne ke liye: pm2 logs
+
+----------------------------------------------------
+EK LINE ME
+----------------------------------------------------
+
+Feature 1 : terminal band ho, tab bhi app chalti rahe
+Feature 2 : app gire, to PM2 khud wapas uthaye
+
+
+.......................................................................................................................
+.......................................................................................................................
+
+
+====================================================
+PM2 MONITORING + LOGGING (SIMPLE + TECHNICAL EXAMPLE)
+====================================================
+
+Ek example app lete hain, usi par dono features samjhenge.
+
+server.js:
+
+const express = require("express");
+const app = express();
+
+let cache = [];   // ye array kabhi khaali nahi hota (isse leak hoga)
+
+app.get("/", (req, res) => {
+  console.log("Home hit hua, PID:", process.pid);
+  cache.push(new Array(100000).fill("data"));   // har request par memory badhti hai
+  res.send("Hello");
+});
+
+app.get("/error", (req, res) => {
+  console.error("Kuch gadbad hui!");
+  res.status(500).send("Error");
+});
+
+app.listen(3000);
+
+Start karo:
+pm2 start server.js
+
+
+----------------------------------------------------
+FEATURE 3: MONITORING = APP KI SEHAT DEKHNA
+----------------------------------------------------
+
+Soch lo app ek mareez hai, aur monitoring uska "BP / pulse check" hai.
+
+1) pm2 list  (ek nazar me report)
+
+Output kuch aisa dikhega:
+
+ id | name   | mode | ↺ | status | cpu | memory
+ 0  | server | fork | 0 | online | 0%  | 45 MB
+
+Padhna kaise hai:
+ - status "online" = app zinda hai
+ - ↺ (restarts) = kitni baar gir ke wapas uthi. Ye number badh raha
+   hai to app baar-baar crash ho rahi hai, dhyan do.
+ - memory = abhi kitni RAM use kar rahi hai
+
+2) pm2 monit  (live dashboard)
+
+Ye live chalta hai. Ek taraf memory ka number badhta-ghatta dikhta
+hai, doosri taraf logs. Bahar nikalne ke liye Ctrl+C.
+
+3) pm2 show server  (poori detail)
+
+Isme milta hai: file ka path, log files kahan hain, uptime, restarts.
+Use tab karo jab pata karna ho "ye app chal kahan se rahi hai?"
+
+
+MEMORY LEAK KAISE PAKDEIN (example app se):
+
+Browser me localhost:3000 kai baar refresh karo, aur har baar
+pm2 list chalao:
+
+ Refresh 1  : 45 MB
+ Refresh 10 : 120 MB
+ Refresh 30 : 300 MB    <- kabhi neeche nahi aa rahi
+
+WAJAH: code me cache array hai jisme har request par naya data
+push hota hai, par kabhi nikalta nahi. Isko memory leak kehte hain.
+
+GALAT FEHMI:
+Memory badhna hamesha leak nahi hota. Ek baar dekhke decide mat karo.
+Ghanton ya dino tak TREND dekho. Agar lagataar badh rahi hai aur
+kabhi neeche nahi aati, tab leak maano.
+
+TEMPORARY ILAAJ (bandage):
+
+pm2 restart server --max-memory-restart 200M
+
+Matlab: "200MB paar kare to app ko restart kar do." Memory phir
+se reset ho jaati hai. Ye sirf bandage hai. Asli ilaaj code ka
+bug theek karna hai (jaise upar cache array ko kabhi saaf karna).
+
+
+----------------------------------------------------
+FEATURE 4: LOGGING = APP NE KYA KIYA, USKI DIARY
+----------------------------------------------------
+
+PROBLEM:
+App background me chalti hai, uske paas terminal nahi hota. To
+console.log kahan jayega? PM2 use files me save kar leta hai:
+
+console.log(...)   -> ~/.pm2/logs/server-out.log
+console.error(...) -> ~/.pm2/logs/server-error.log
+
+COMMANDS:
+
+pm2 logs
+  : saari apps ke logs live. (Ctrl+C se rokna)
+
+pm2 logs server
+  : sirf "server" app ke logs
+
+pm2 logs server --lines 100
+  : pichhli 100 lines dikhao (kal raat kya hua, ye dekhne ke liye)
+
+pm2 flush
+  : saari log files khaali kar do
+
+
+TEST (example app se):
+
+1. Browser me localhost:3000 kholo
+2. Terminal me chalao: pm2 logs
+3. Ye line dikhegi:
+   Home hit hua, PID: 5010
+
+Ye wahi hai jo humne console.log me likha tha.
+
+4. Ab localhost:3000/error kholo, to error wali line dikhegi:
+   Kuch gadbad hui!
+   (ye error.log me gayi, kyunki console.error use kiya tha)
+
+
+REAL SCENARIO:
+Customer bola "kal raat order fail ho gaya." Tum server par jaake
+pm2 logs server --lines 100 chalate ho, aur error ki wajah mil jaati hai.
+Logs na ho to andhere me teer chalana padta.
+
+
+ZAROORI WARNING:
+Log files khud kabhi chhoti nahi hoti, roz badhti hain. Mahino baad
+disk full ho sakti hai. Isliye production me ye install karo:
+
+pm2 install pm2-logrotate
+
+Ye purani logs ko apne aap compress aur rotate karta rehta hai.
+
+
+----------------------------------------------------
+EK LINE ME
+----------------------------------------------------
+
+Monitoring : pm2 list / monit / show  -> app ki sehat dekho
+Logging    : pm2 logs                 -> app ne kya kiya, wo dekho
+
+
+.................................................................................................................
+.................................................................................................................
+
+====================================================
+PM2 FEATURE 5: CLUSTER MODE (ASAN BHASHA ME)
+====================================================
+
+
+----------------------------------------------------
+PROBLEM KYA HAI?
+----------------------------------------------------
+
+Node ka tumhara code ek time par sirf ek CPU core use karta hai.
+Machine me 4 core hain to 3 core khaali baithe rehte hain.
+
+ANALOGY:
+Dukaan me 4 counter hain, par cashier sirf ek counter par baitha
+hai. Line lambi hoti jaayegi.
+
+Cluster mode = 4 cashier bitha do, 4 counter chalu.
+
+
+----------------------------------------------------
+KARNA KYA HAI? (2 COMMAND)
+----------------------------------------------------
+
+pm2 delete server
+pm2 start server.js -i max
+pm2 save
+
+MATLAB:
+pm2 delete server
+  : purani ek copy hata do (nahi hataoge to port 3000 ka
+    conflict aayega)
+
+pm2 start server.js -i max
+  : -i = instances (copies)
+    max = jitne CPU core hain, utni copies
+
+pm2 save
+  : list badli hai, isliye save karo
+
+Ab pm2 list me dikhega:
+  - mode = cluster
+  - kai rows, har ek ka alag PID
+
+
+----------------------------------------------------
+KAISE KAAM KARTA HAI?
+----------------------------------------------------
+
+Sab copies ek hi port 3000 par chalti hain.
+Ek "manager" aane wale users ko baari-baari se alag-alag copy
+ko de deta hai.
+
+User 1 -> copy 1
+User 2 -> copy 2
+User 3 -> copy 3
+User 4 -> copy 4
+User 5 -> copy 1 (phir se shuru)
+
+
+----------------------------------------------------
+TEST KAISE KAREIN
+----------------------------------------------------
+
+Pehle server.js me ye likho:
+
+app.get("/", (req, res) => {
+  res.send("Jawab de raha hai PID: " + process.pid);
+});
+
+Phir terminal me chalao:
+
+for i in 1 2 3 4 5 6; do curl -s localhost:3000/; echo; done
+
+Alag-alag PID dikhenge. Matlab alag-alag copy jawab de rahi hain.
+
+NOTE: Browser se test mat karo. Browser ek hi connection baar-baar
+use karta hai, to same PID dikh sakta hai.
+
+
+----------------------------------------------------
+FAYDE
+----------------------------------------------------
+
+1) Zyada traffic sambhal leta hai (saare cores kaam me aate hain)
+2) Ek copy gir jaaye to baaki chalti rehti hain
+3) Naya code daalte waqt ye command use karo:
+
+   pm2 reload server
+
+   Ye copies ko ek-ek karke restart karta hai, site band nahi
+   hoti. (pm2 restart sabko saath girata hai, thoda downtime ho
+   sakta hai.)
+
+
+----------------------------------------------------
+SABSE BADI GALTI
+----------------------------------------------------
+
+Har copy ki memory ALAG hoti hai. Aapas me share nahi hoti.
+
+let visitors = 0;
+app.get("/visit", (req, res) => {
+  visitors++;
+  res.send("Visitors: " + visitors);
+});
+
+4 copies me refresh karoge to count aisa aayega: 1, 1, 2, 1, 3
+Kyunki har copy ka apna alag "visitors" hai.
+
+REAL PROBLEM:
+User ne login kiya, copy A ne yaad rakha. Agli request copy B par
+gayi, B ko pata hi nahi, user logged out ho gaya.
+
+ILAAJ:
+Jo cheez sabko share karni hai (login session, counter, cache),
+use Redis ya database me rakho, variable me nahi.
+
+
+----------------------------------------------------
+YAAD RAKHNE WALI BAATEIN
+----------------------------------------------------
+
+- 1 core wali machine par cluster ka faayda nahi.
+- Chhoti app ke liye zaroori nahi, bade traffic wali app ke liye
+  kaam ka hai.
+
+
+----------------------------------------------------
+EK LINE ME
+----------------------------------------------------
+
+Cluster mode = ek app ki kai copies chalao, taaki saare CPU
+cores kaam me aayein.
+Command   : pm2 start server.js -i max
+Dhyan     : copies ki memory alag hoti hai, shared data
+            Redis/database me rakho.
+
+
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+
+CI/CD: Aasaan Bhasha Mein
+
+1. CI (Continuous Integration) kya hai?
+Developers apna code din mein kai baar ek shared repository mein jodte hain.
+Har baar code apne aap check hota hai:
+  • Build: kya app theek se ban rahi hai?
+  • Lint: kya code mein rules todne wali ya common galtiyan hain?
+  • Test: kya functionality sahi chal rahi hai?
+Test cases developers ya testers pehle se likh ke rakhte hain,
+aur Runner unhe apne aap chalata hai.
+Fayda: galti jaldi pakdi jaati hai.
+
+2. Ye sab kis machine par chalta hai?
+GitHub code ko build, test aur error check karne ke liye ek temporary
+server (virtual machine) deta hai. Ise "Runner" kehte hain.
+  • Har job ko ek fresh machine milti hai.
+  • Us par tumhara code laaya jaata hai aur steps chalte hain.
+  • Kaam khatam, machine hata di jaati hai.
+(Chaho to apni machine bhi laga sakte ho: "self-hosted runner".)
+
+3. GitHub ko kaise pata ki kya karna hai?
+Instructions is folder ki file mein likhi hoti hain:
+  .github/workflows/lint.yaml
+File batati hai KAB chalna hai (jaise push ya PR par)
+aur KYA karna hai (steps, upar se neeche).
+
+4. PR pass ya fail?
+  • Fail: error dekho, theek karo.
+  • Pass: automatic checks ho gaye, ab code review karo.
+Yaad rakho: pass hone ka matlab "code perfect hai" nahi.
+
+5. CD (Continuous Deployment) kya hai?
+Checks pass hone ke baad code ko apne aap server par pahunchana.
+Kaunsa code kis environment mein jaayega, ye rules hum file mein
+likhte hain.
+
+Example rule (har company apna rule banati hai):
+  develop branch  →  Dev
+  release branch  →  Staging
+  main branch     →  Production
+
+Note: CD ka matlab "Continuous Delivery" bhi hota hai. Usmein code
+release ke liye ready rehta hai, par Production par bhejne ke liye
+insaan approve karta hai.
+
+6. Environments (app chalne ki jagah)
+  • Development (Dev): developers ka playground, yahan cheezein
+    toot sakti hain.
+  • Staging: live jaane se pehle final rehearsal.
+  • Production (Prod): asli app, jise sab users use karte hain.
+
+Har environment ka setup aur aam taur par URL alag hota hai.
+Ye alag servers par ho sakte hain, ya ek hi server (VM) par alag
+port ya folder mein. Companies aksar Prod ko alag server par rakhti hain.
+
+Dev aur Staging tak aam taur par sirf team ke logon ko access hota hai.
+Environments 3 hona zaroori nahi, kam ya zyada bhi ho sakte hain.
+Example: facebook.com jo hum kholte hain, wo Production hai.
+
+Dhyan do: Runner wo machine hai jo checks chalati hai.
+Environment wo jagah hai jahan app chalti hai.
+
+Ek line mein:
+CI = Code check karo.
+CD = Checked code ko sahi environment tak pahunchao.
+
+Flow:
+Code likho → Push/PR → Runner par Build + Lint + Test → Merge → Deploy
+
+
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+
+PULL REQUEST, CI AUR RUNNER: BASIC SE ADVANCED
+===============================================
+
+PART 1: BASIC BAATEIN
+
+1. BRANCH KYA HAI?
+Code par kaam karne ki tumhari alag line. Yahan tum jo badlaav
+karte ho, wo main code mein tab tak nahi judta jab tak merge na ho.
+
+2. PR KYA HAI?
+PR = Pull Request.
+Tum team se kehte ho: "Maine apni branch mein kuch changes kiye hain.
+Check karo, theek lage to main code mein jod lo."
+Ye ek REQUEST hai, order nahi. Faisla team ka hota hai.
+
+3. PR KI ZAROORAT KYUN HAI?
+  • Sab seedha main mein changes daalein, to toota hua code bhi
+    main mein chala jaayega.
+  • Ho sakta hai koi check karne wala na ho.
+  • Aksar main se hi Production deploy hota hai, to bug users
+    tak pahunch sakta hai.
+
+4. ANALOGY
+  • Pehle tum rough copy mein likhte ho       = BRANCH
+  • Phir teacher ko dikhate ho                = PR
+  • Teacher OK kare, tab final copy mein jaata hai = MERGE
+Seedha final copy mein galti likh di, to baad mein sudhaar to
+sakte ho, par tab tak nuksaan ho sakta hai.
+
+5. CI KYA HAI?
+CI = Continuous Integration.
+Code baar-baar shared repository mein jodna, aur har baar
+apne aap check karna (jaise build aur tests).
+
+
+PART 2: PR KA POORA SAFAR
+
+6. PR KAISE BANTA HAI?
+  1) Main code se apni alag branch banao.
+  2) Changes karo aur save (commit) karo.
+  3) Branch ko GitHub par bhejo (push).
+  4) "Compare & pull request" button par click karo.
+     (Button na dikhe to "Pull requests" tab se "New pull request".)
+  5) Title aur description likho, phir PR create karo.
+
+7. PR BANNE KE BAAD KYA HOTA HAI?
+  1) GitHub dikhata hai kya badla
+     (hara = naya code, laal = hata hua code).
+  2) CI chalta hai, agar set hai. PR par tick ya cross dikhta hai.
+  3) Teammates code padhte hain aur comment karte hain.
+  4) Tum sudhaar karke dobara push karte ho. Wahi PR apne aap
+     update hota hai, naya PR nahi banana padta.
+  5) CI pass aur zaroori approval ke baad Merge button dabate hain.
+     Ab tumhara code main mein aa gaya.
+
+
+PART 3: CHECKS, RUNNER AUR MACHINE
+
+8. CHECKS KAB CHALTE HAIN?
+Har push par nahi. Sirf tab, jab push ya PR workflow file mein
+likhe "on:" wale rule se match kare.
+
+9. CHECKS KAHAN CHALTE HAIN?
+Ek machine par, jise "Runner" kehte hain.
+GitHub temporary machine deta hai.
+
+10. STEP AUR JOB KYA HAIN?
+  • Step: ek chhota kaam.
+  • Job: steps ka group, jo ek hi machine par chalta hai.
+
+11. FRESH MACHINE KAB MILTI HAI?
+Jab bhi GitHub ke runner par koi job chalti hai.
+  • Ek job ke saare steps usi machine par chalte hain.
+  • Alag job ko alag machine milti hai.
+  • Job dobara chalane par phir nayi machine milti hai.
+  • Job khatam, machine hata di jaati hai.
+Note: Self-hosted (apni) machine har job ke baad apne aap
+nayi nahi hoti.
+
+12. PR MEIN DOBARA PUSH KIYA TO?
+Rule match karta hai, to checks shuru se dobara chalte hain.
+
+13. CI KITNI BAAR CHALEGA?
+Agar CI har PR update par chalne ko set hai:
+  • PR khola            = 1 baar
+  • Phir 2 baar push    = 2 baar aur
+  • Total               = 3 baar
+Aur CI mein sirf ek job ho (GitHub runner par), to 3 fresh machines.
+
+
+PART 4: ADVANCED AUR PRACTICAL BAATEIN
+
+14. PR KE FAAYDE
+  • Galti main mein pahunchne se pehle pakdi ja sakti hai.
+  • Review ho to doosre insaan ki nazar padti hai.
+  • Kya badla PR mein saved rehta hai, aur kyun badla wo
+    description aur comments se pata chalta hai.
+  • CI apne aap check karta hai.
+
+15. BRANCH PROTECTION
+Team main par seedha push band kar sakti hai.
+Ye rule bhi laga sakti hai ki merge tabhi ho jab CI pass ho
+aur tay ki hui approvals mil jaayein.
+Dhyan do: sirf CI fail hone se merge apne aap nahi rukta,
+uske liye ye rule lagana padta hai.
+
+16. COMMON GALTI
+Beginners aksar main branch mein hi kaam karke push kar dete hain.
+Hamesha pehle nayi branch banao.
+
+17. YAAD RAKHO
+CI pass hone ka matlab ye nahi ki code mein koi bug nahi hai.
+
+
+EK LINE MEIN
+PR  = Mere changes check karke main mein jod lo.
+CI  = Code apne aap check karo.
+Job = Steps ka group, jo Runner par chalta hai.
+
+FLOW
+Branch → Commit → Push → PR → CI + Review → Merge
+
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
+.....................................................................................................................
