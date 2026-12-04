@@ -12,7 +12,7 @@ jobs:
       - name: Execute remote SSH commands using password
         uses: appleboy/ssh-action@v1
         with:
-          host: awsdomain.duckdns.org
+          host: 3.26.174.234
           username: ec2-user
           key: ${{ secrets.AWS_PRIVATE_KEY }}
           port: 22
