@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
       - name: Execute remote SSH commands using password
         uses: appleboy/ssh-action@v1
         with:
@@ -22,4 +22,3 @@ jobs:
           npm install
           npm run build
           npm run start
-          
