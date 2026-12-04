@@ -17,4 +17,9 @@ jobs:
           key: ${{ secrets.AWS_PRIVATE_KEY }}
           port: 22
           script: |
-          ls
+          cd ci-cd-next-proj
+          git pull
+          npm install
+          npm run build
+          npm run start
+          
