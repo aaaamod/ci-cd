@@ -1497,3 +1497,117 @@ Branch → Commit → Push → PR → CI + Review → Merge
 .....................................................................................................................
 .....................................................................................................................
 .....................................................................................................................
+
+GITHUB ACTIONS DEMO FILE: LINE BY LINE
+(Example: username = vaibhav, repo = my-app, push = main par)
+
+
+TUKDA 1: NAAM
+
+name: GitHub Actions Demo
+run-name: ${{ github.actor }} is testing out GitHub Actions 🚀
+
+Matlab:
+  • name = is workflow ka naam.
+  • run-name = is baar ke run ka title.
+  • github.actor = jisne run chalu kiya (yahan, jisne push kiya).
+Dikhega: vaibhav is testing out GitHub Actions 🚀
+
+
+TUKDA 2: KAB CHALEGA
+
+on: [push]
+
+Matlab:
+  • Jab bhi koi push kare, ye file chalu ho.
+
+
+TUKDA 3: KAAM AUR MACHINE
+
+jobs:
+  Explore-GitHub-Actions:
+    runs-on: ubuntu-latest
+    steps:
+
+Matlab:
+  • jobs = kaam ki list.
+  • Explore-GitHub-Actions = is job ka naam.
+  • runs-on = GitHub, mujhe ek Linux machine do.
+  • steps = us machine par ye kaam ek-ek karke karo.
+
+
+TUKDA 4: TEEN MESSAGES
+
+- run: echo "🎉 The job was automatically triggered by a ${{ github.event_name }} event."
+- run: echo "🐧 This job is now running on a ${{ runner.os }} server hosted by GitHub!"
+- run: echo "🔎 The name of your branch is ${{ github.ref }} and your repository is ${{ github.repository }}."
+
+Matlab:
+  • run = command chalao.
+  • echo = screen (log) par likh ke dikhao.
+  • ${{ }} = khaali jagah, jise GitHub bharta hai.
+      github.event_name  →  push
+      runner.os          →  Linux
+      github.ref         →  refs/heads/main
+      github.repository  →  vaibhav/my-app
+
+
+TUKDA 5: CODE LAO (SABSE IMPORTANT)
+
+- name: Check out repository code
+  uses: actions/checkout@v4
+
+Matlab:
+  • uses = bana-banaya action use karo.
+  • Nayi machine par tumhara code nahi hota.
+  • Ye step tumhara code machine par download karta hai.
+
+
+TUKDA 6: DO MESSAGES
+
+- run: echo "💡 The ${{ github.repository }} repository has been cloned to the runner."
+- run: echo "🖥️ The workflow is now ready to test your code on the runner."
+
+Matlab:
+  • Pehla: "code machine par aa gaya".
+  • Doosra: "ab testing ke liye ready".
+  • Ye sirf messages hain, koi testing nahi hoti.
+
+
+TUKDA 7: FILES DIKHAO
+
+- name: List files in the repository
+  run: |
+    ls ${{ github.workspace }}
+
+Matlab:
+  • ls = files ki list dikhao.
+  • github.workspace = machine ka wo folder jahan code aaya.
+  • | = neeche ek ya zyada lines ki command likhi hai.
+
+
+TUKDA 8: RESULT
+
+- run: echo "🍏 This job's status is ${{ job.status }}."
+
+Matlab:
+  • job.status = job ki abhi tak ki haalat.
+  • Dikhega: This job's status is success.
+  • Pehle koi step fail hua to ye step chalega hi nahi.
+
+
+POORI KAHANI
+Push → Machine mili → Messages → Code aaya → Files dikhi → Khatam
+
+YAAD RAKHO
+  • Ye sirf demo file hai: na test karti hai, na deploy.
+  • Nayi file mein actions/checkout@v6 use karo.
+
+KHUD SE POOCHO
+Tukda 5 hata dein to Tukda 7 mein kya dikhega, aur kyu?
+
+
+................................................................................................................................................................................................................................................
+................................................................................................................................................................................................................................................
+................................................................................................................................................................................................................................................
+................................................................................................................................................................................................................................................
