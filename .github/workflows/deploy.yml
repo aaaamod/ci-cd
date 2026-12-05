@@ -13,5 +13,4 @@ jobs:
           username: ec2-user
           key: ${{ secrets.AWS_PRIVATE_KEY }}
           port: 22
-          script: |
-          ./ci-cd-next-proj/deploy.sh
+          script: ./ci-cd-next-proj/deploy.sh
