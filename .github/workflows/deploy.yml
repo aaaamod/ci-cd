@@ -12,5 +12,6 @@ jobs:
           host: awsdomain.duckdns.org
           username: ec2-user
           key: ${{ secrets.AWS_PRIVATE_KEY }}
+          key_passphrase: ${{ secrets.KEY_PASSPHRASE }}
           port: 22
           script: ./ci-cd-next-proj/deploy.sh
