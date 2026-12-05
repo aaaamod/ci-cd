@@ -24,4 +24,6 @@ jobs:
           key: ${{ secrets.AWS_PRIVATE_KEY }}
           passphrase: ${{ secrets.KEY_PASSPHRASE }}
           port: 22
-          script: /home/ec2-user/nextjs-app/deploy.sh
+          script: |
+            chmod 755 /home/ec2-user/nextjs-app/deploy.sh
+            /home/ec2-user/nextjs-app/deploy.sh
