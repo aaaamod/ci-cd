@@ -1,5 +1,8 @@
 name: Deploy to AWS
 on: [push]
+concurrency:
+  group: deploy-to-aws
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
