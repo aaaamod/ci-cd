@@ -14,4 +14,4 @@ jobs:
           key: ${{ secrets.AWS_PRIVATE_KEY }}
           passphrase: ${{ secrets.KEY_PASSPHRASE }}
           port: 22
-          script: ./ci-cd-next-proj/deploy.sh
+          script: ./deploy.sh
